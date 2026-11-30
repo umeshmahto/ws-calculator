@@ -90,18 +90,22 @@ class PropertyQuestionAnswerResolverTest {
     }
 
     @Test
-    void optionalQuestionMayBeOmittedButIsValidatedWhenProvided() {
-        Map<String, Object> optionalBeds = new LinkedHashMap<>();
-        optionalBeds.put("questionCode", "numberOfBeds");
-        optionalBeds.put("required", false);
-
-        Map<String, Object> details = details();
-        PropertyQuestionAnswerResolver.validateRequiredQuestions(details, Arrays.asList(optionalBeds), "Hotel");
-
-        Map<String, Object> invalidDetails = details(question("numberOfBeds", "-1"));
-        assertThrows(IllegalArgumentException.class,
+    void everyListedQuestionCodeIsRequiredAndQuestionObjectsAreRejected() {
+        Map<String, Object> missingAnswerDetails = details();
+        assertThrows(IllegalStateException.class,
                 () -> PropertyQuestionAnswerResolver.validateRequiredQuestions(
-                        invalidDetails, Arrays.asList(optionalBeds), "Hotel"));
+                        missingAnswerDetails, Arrays.asList("numberOfBeds"), "Hospital"));
+
+        Map<String, Object> validDetails = details(question("numberOfBeds", "30"));
+        PropertyQuestionAnswerResolver.validateRequiredQuestions(
+                validDetails, Arrays.asList("numberOfBeds"), "Hospital");
+
+        Map<String, Object> questionObject = new LinkedHashMap<>();
+        questionObject.put("questionCode", "numberOfBeds");
+        questionObject.put("required", false);
+        assertThrows(IllegalStateException.class,
+                () -> PropertyQuestionAnswerResolver.validateRequiredQuestions(
+                        validDetails, Arrays.asList(questionObject), "Hospital"));
     }
 
     @Test

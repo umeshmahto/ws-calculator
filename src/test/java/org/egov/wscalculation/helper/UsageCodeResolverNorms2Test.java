@@ -55,15 +55,13 @@ class UsageCodeResolverNorms2Test {
     }
 
     @Test
-    void supportsPropertyCategoryV2AsCompatibilityAlias() {
+    void rejectsMissingDeployedPropertyCategoryMaster() {
         Map<String, Object> type = propertyType("GeneralIndustrialUnit", "INDUSTRIAL", "B-3");
         Map<String, Object> masterData = masterData(type,
                 norm("B-3", "COMMERCIAL", Arrays.asList("COMMERCIAL", "INDUSTRIAL")));
-        Object categories = masterData.remove("PropertyCategory");
-        // The PropertyCategoryV2 key is an optional compatibility alias only.
-        masterData.put("PropertyCategoryV2", categories);
+        masterData.remove("PropertyCategory");
 
-        assertEquals("B-3", resolver.resolveDemandNormCodeFromSelection(
+        assertThrows(IllegalStateException.class, () -> resolver.resolveDemandNormCodeFromSelection(
                 masterData, "GeneralIndustrialUnit", "Bulk", "Industrial", "Non-Domestic"));
     }
 

@@ -434,7 +434,7 @@ class WaterDemandCalculatorNorms2Test {
         categories.add(category("Commercial", "COMMERCIAL"));
         categories.add(category("Institutional", "INSTITUTIONAL"));
         categories.add(category("Industrial", "INDUSTRIAL"));
-        masterData.put("PropertyCategoryV2", categories);
+        masterData.put("PropertyCategory", categories);
         return calculator.calculateAverageWaterDemand(property, masterData);
     }
 

@@ -76,9 +76,9 @@ public final class PropertyQuestionAnswerResolver {
     }
 
     /**
-     * Every code listed by PropertyType2.questions is validated. Questions are
-     * required by default; MDMS may explicitly mark a definition required=false
-     * for inputs such as sanctioned beds that have a formula-based fallback.
+     * Every stable question code listed by PropertyType2.questions is mandatory.
+     * The MDMS contract is a plain array of string codes; no per-question
+     * required flag or optional question object is supported.
      */
     public static void validateRequiredQuestions(Map<String, Object> additionalDetails,
             Object configuredQuestions, String propertyTypeCode) {
@@ -93,13 +93,9 @@ public final class PropertyQuestionAnswerResolver {
                         + propertyTypeCode + "'. Store stable question codes, not display labels.");
             }
             String answer = getAnswer(additionalDetails, questionCode);
-            boolean required = isRequiredQuestion(configuredQuestion);
             if (answer == null || answer.trim().isEmpty()) {
-                if (required) {
-                    throw new IllegalStateException("Required property question answer is missing. propertyType='"
-                            + propertyTypeCode + "', questionCode='" + questionCode + "'.");
-                }
-                continue;
+                throw new IllegalStateException("Required property question answer is missing. propertyType='"
+                        + propertyTypeCode + "', questionCode='" + questionCode + "'.");
             }
             String variable = calculationVariable(questionCode);
             if (variable != null) {
@@ -219,31 +215,16 @@ public final class PropertyQuestionAnswerResolver {
     }
 
     private static String questionCodeFromDefinition(Object definition) {
-        if (definition == null) return null;
-        if (definition instanceof Map<?, ?>) {
-            Object code = ((Map<?, ?>) definition).get("questionCode");
-            String value = code == null ? null : code.toString().trim();
-            if (value != null && !value.matches("[A-Za-z][A-Za-z0-9_]*")) {
-                throw new IllegalStateException("PropertyType2.questions must contain stable question codes, not display labels: '"
-                        + value + "'.");
-            }
-            return value;
+        if (!(definition instanceof String)) {
+            throw new IllegalStateException("PropertyType2.questions must contain plain string question codes. "
+                    + "Do not configure question objects or per-question required flags.");
         }
-        // MDMS may use compact string codes or richer objects with required=false.
-        String code = definition.toString().trim();
+        String code = ((String) definition).trim();
         if (!code.matches("[A-Za-z][A-Za-z0-9_]*")) {
             throw new IllegalStateException("PropertyType2.questions must contain stable question codes, not display labels: '"
                     + code + "'.");
         }
         return code;
-    }
-
-    private static boolean isRequiredQuestion(Object definition) {
-        if (definition instanceof Map<?, ?>) {
-            Object required = ((Map<?, ?>) definition).get("required");
-            return required == null || Boolean.parseBoolean(required.toString());
-        }
-        return true;
     }
 
     private static String calculationVariable(String normalizedCode) {
