@@ -27,4 +27,19 @@ class PropertyContextExtractorTest {
         assertEquals(new BigDecimal("125.5"), context.get("opd_area"));
         assertEquals(BigDecimal.ONE, context.get("opd_area_provided"));
     }
+    @Test
+    void c4BuiltUpAreaDoesNotFallbackToSuperBuiltUpArea() {
+        Property property = new Property();
+        property.setSuperBuiltUpArea(new BigDecimal("1500"));
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("opdArea", BigDecimal.ZERO);
+        property.setAdditionalDetails(details);
+
+        Map<String, BigDecimal> context = new PropertyContextExtractor(new ObjectMapper())
+                .extractContextVariablesForNormsV2(property);
+
+        assertEquals(BigDecimal.ZERO, context.get("c4_built_up_area"));
+        assertEquals(new BigDecimal("1500"), context.get("built_up_area"));
+    }
+
 }

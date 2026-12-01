@@ -290,19 +290,19 @@ class WaterDemandCalculatorNorms2Test {
     }
 
     @Test
-    void nursingHomeUsesOnlySuppliedNumberOfBedsAndIgnoresBuiltUpAreaForOccupancy() {
+    void nursingHomeUsesHigherOfSanctionedBedsAndAreaDerivedMinimum() {
         Map<String, Object> propertyDetails = details("C-4");
         propertyDetails.put("questions", Arrays.asList(questionAnswer("numberOfBeds", "10")));
-        // Deliberately large built-up area: it must not replace the supplied bed count.
+        // 12,000 / 60 = 200 beds, which is greater than the 10 sanctioned beds.
         propertyDetails.put("builtUpArea", new BigDecimal("12000"));
         propertyDetails.put("plotArea", new BigDecimal("2000"));
         WaterDemandResult result = calculate(property("NursingHome", propertyDetails),
                 Arrays.asList(hospitalNorm()));
 
-        assertEquals(new BigDecimal("10"), result.getCalculatedOccupancy());
+        assertEquals(new BigDecimal("200"), result.getCalculatedOccupancy());
         assertEquals(new BigDecimal("10"), result.getContingencyPercentage());
-        assertEquals(new BigDecimal("3000"), result.getOpdPotableDemand());
-        assertEquals(new BigDecimal("7040.00"), result.getTotalWaterDemand());
+        assertEquals(new BigDecimal("60000"), result.getOpdPotableDemand());
+        assertEquals(new BigDecimal("145200.00"), result.getTotalWaterDemand());
     }
 
     @Test
@@ -329,6 +329,32 @@ class WaterDemandCalculatorNorms2Test {
         // MAX(1000 / 1.5, 30 * 20) = 666.67, rounded up to 667 OPD occupants.
         assertEquals(new BigDecimal("30"), result.getCalculatedOccupancy());
         assertEquals(new BigDecimal("10005"), result.getOpdPotableDemand());
+    }
+
+    @Test
+    void c4UsesHospitalBuiltUpAreaMinimumAndKeepsSanctionedBedsWhenHigher() {
+        Map<String, Object> propertyDetails = details("C-4");
+        propertyDetails.put("questions", Arrays.asList(questionAnswer("numberOfBeds", "5")));
+        propertyDetails.put("builtUpArea", new BigDecimal("800")); // 800 / 80 = 10 minimum beds
+        propertyDetails.put("plotArea", new BigDecimal("3000"));
+        WaterDemandResult result = calculate(property("Hospital", propertyDetails),
+                Arrays.asList(hospitalNorm()));
+
+        assertEquals(new BigDecimal("10"), result.getCalculatedOccupancy());
+        assertEquals("MAX(sanctioned_beds, IF(is_hospital_property, c4_built_up_area / 80, c4_built_up_area / 60))",
+                result.getFormulaUsed());
+    }
+
+    @Test
+    void c4RejectsTheAmbiguous2500SquareMetreFacilityBoundary() {
+        Map<String, Object> propertyDetails = details("C-4");
+        propertyDetails.put("questions", Arrays.asList(questionAnswer("numberOfBeds", "30")));
+        propertyDetails.put("plotArea", new BigDecimal("2500"));
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> calculate(property("Hospital", propertyDetails), Arrays.asList(hospitalNorm())));
+
+        assertTrue(exception.getMessage().contains("classification is ambiguous at plot area 2500"));
     }
 
     @Test
@@ -457,8 +483,9 @@ class WaterDemandCalculatorNorms2Test {
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("demandNormCode", normCode);
         if ("C-4".equals(normCode)) {
-            // The C-4 formula includes OPD occupancy. An explicit zero means
-            // that no separate OPD area applies in these fixture scenarios.
+            // Default C-4 fixture: 1,200 sqm of verified built-up area and
+            // an explicit zero OPD area (no separate OPD-earmarked space).
+            details.put("builtUpArea", new BigDecimal("1200"));
             details.put("opdArea", BigDecimal.ZERO);
         }
         return details;
@@ -506,7 +533,8 @@ class WaterDemandCalculatorNorms2Test {
         norm.put("subCategoryCode", "C-4");
         norm.put("parentUsageCode", "INSTITUTIONAL");
         norm.put("name", "Nursing Homes / Hospitals / Sanatoria");
-        norm.put("minOccupancyFormula", "sanctioned_beds");
+        norm.put("minOccupancyFormula",
+                "MAX(sanctioned_beds, IF(is_hospital_property, c4_built_up_area / 80, c4_built_up_area / 60))");
         norm.put("totalLpcd", null);
         norm.put("potableLpcd", null);
         norm.put("nonPotableLpcd", new BigDecimal("90"));

@@ -143,9 +143,8 @@ public class WaterDemandCalculator {
 
         Map<String, BigDecimal> context = contextExtractor.extractContextVariablesForNormsV2(property);
 
-        // C-4 occupancy is based only on the supplied Number of Beds. The explicit
-        // facilityType is retained solely to select the Hospital/Nursing Home
-        // plot-area applicability rule; built-up area does not derive bed occupancy.
+        // C-4 uses sanctioned beds subject to the minimum-bed floor calculated
+        // from the verified built-up area and facility type (Hospital/Nursing Home).
         if ("C-4".equalsIgnoreCase(usageCode)) {
             configureC4FacilityContext(propertyTypeEntry, context);
         }
@@ -182,8 +181,9 @@ public class WaterDemandCalculator {
                     + "' must configure facilityType as HOSPITAL or NURSING_HOME. Do not infer it from the display name.");
         }
 
-        // Facility type is used only for the independent plot-area applicability
-        // check. The C-4 bed occupancy comes exclusively from sanctioned_beds.
+        // The explicit facilityType selects the facility-specific area denominator
+        // and the corresponding plot-area applicability rule. Do not infer it from
+        // display labels in the calculator.
         context.put("is_hospital_property", "HOSPITAL".equals(facilityType) ? BigDecimal.ONE : BigDecimal.ZERO);
     }
 

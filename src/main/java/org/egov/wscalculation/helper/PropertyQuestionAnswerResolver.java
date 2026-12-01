@@ -51,9 +51,22 @@ public final class PropertyQuestionAnswerResolver {
         }
         String normalizedCode = normalizeCode(questionCode);
         String questionAnswer = extractAnswers(additionalDetails).get(normalizedCode);
-        if (questionAnswer != null || additionalDetails == null
-                || !normalizeCode(PREMISES_HAS_RESIDENTIAL_UNITS).equals(normalizedCode)) {
+        if (questionAnswer != null || additionalDetails == null) {
             return questionAnswer;
+        }
+
+        // Some integrations persist the area as a named numeric attribute rather
+        // than inside questions[]. Support both representations for the C-4 OPD
+        // area, while extractContextVariablesForNormsV2 detects conflicting values.
+        if ("OPDAREA".equals(normalizedCode) || "OPDEARMARKEDAREA".equals(normalizedCode)
+                || "OPDBUILTUPAREA".equals(normalizedCode)) {
+            Object opdArea = additionalDetails.containsKey("opdArea") ? additionalDetails.get("opdArea")
+                    : (additionalDetails.containsKey("opd_area") ? additionalDetails.get("opd_area")
+                    : additionalDetails.get("opdEarmarkedArea"));
+            return opdArea == null ? null : opdArea.toString().trim();
+        }
+        if (!normalizeCode(PREMISES_HAS_RESIDENTIAL_UNITS).equals(normalizedCode)) {
+            return null;
         }
 
         Object suppliedCode = additionalDetails.get("categoryTypeSelectionQuestionCode");
@@ -94,6 +107,16 @@ public final class PropertyQuestionAnswerResolver {
             }
             String answer = getAnswer(additionalDetails, questionCode);
             if (answer == null || answer.trim().isEmpty()) {
+                if ("OPDAREA".equals(normalizeCode(questionCode))
+                        || "OPDEARMARKEDAREA".equals(normalizeCode(questionCode))
+                        || "OPDBUILTUPAREA".equals(normalizeCode(questionCode))) {
+                    throw new IllegalStateException("C-4 requires the OPD-earmarked area in square metres. "
+                            + "Persist it on the authoritative Property Service record as "
+                            + "property.additionalDetails.opdArea or "
+                            + "property.additionalDetails.questions[{questionCode:'opdArea', answer:'...'}]. "
+                            + "A value of 0 is valid only when the sanctioned plan has no separately earmarked OPD area. "
+                            + "A value sent only in WaterConnection.additionalDetails is not used by IFC calculation.");
+                }
                 throw new IllegalStateException("Required property question answer is missing. propertyType='"
                         + propertyTypeCode + "', questionCode='" + questionCode + "'.");
             }

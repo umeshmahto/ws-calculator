@@ -1338,8 +1338,8 @@ public class EstimationService {
     if (request.getQuestions() != null) {
         additionalDetails.put("questions", request.getQuestions());
     }
-    // OPD area is an optional area attribute used by C-4 when it is supplied
-    // from an approved source; it is not a separate occupancy-count field.
+    // C-4 OPD area is a required measurement from the approved plan. It is not
+    // an occupancy count; zero is accepted only when no separate OPD area applies.
     if (request.getOpdArea() != null) {
         additionalDetails.put("opdArea", request.getOpdArea());
     }

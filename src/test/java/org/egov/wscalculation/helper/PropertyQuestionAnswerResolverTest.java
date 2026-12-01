@@ -121,6 +121,16 @@ class PropertyQuestionAnswerResolverTest {
     }
 
     @Test
+    void directOpdAreaSatisfiesConfiguredQuestionAndIsStillNumericValidated() {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("opdArea", new BigDecimal("125.5"));
+
+        PropertyQuestionAnswerResolver.validateRequiredQuestions(
+                details, Arrays.asList("opdArea"), "Hospital");
+        assertEquals("125.5", PropertyQuestionAnswerResolver.getAnswer(details, "opdArea"));
+    }
+
+    @Test
     void categorySelectionAcceptsDedicatedSiblingAnswerWhenQuestionListIsNotSent() {
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("categoryTypeSelectionQuestionCode", "PREMISES_HAS_RESIDENTIAL_UNITS");

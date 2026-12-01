@@ -115,6 +115,17 @@ public class PropertyContextExtractor {
         BigDecimal plotArea = property != null && property.getLandArea() != null
                 ? BigDecimal.valueOf(property.getLandArea())
                 : firstPositive(details, "plotArea", "plot_area", "landArea", "land_area");
+
+        BigDecimal c4BuiltUpArea = firstPositiveStrict(details,
+                "builtUpArea", "built_up_area", "totalBuiltUpArea", "totalBuiltupArea");
+        if (c4BuiltUpArea.compareTo(BigDecimal.ZERO) <= 0
+                && hasAnyKey(details, "farArea", "far_area", "farBuiltUpArea")
+                && hasAnyKey(details, "nonFarArea", "nonFARArea", "nonFarBuiltUpArea", "non_far_area")) {
+            c4BuiltUpArea = farArea.add(nonFarArea);
+        }
+        if (c4BuiltUpArea.compareTo(BigDecimal.ZERO) <= 0) {
+            c4BuiltUpArea = sumActiveUnitExplicitBuiltUpArea(property);
+        }
         // Question answers are the only source for occupancy/capacity inputs.
         // Do not read numberOfDwellingUnits, numberOfBeds, numberOfRooms, students
         // or staff from sibling additionalDetails fields.
@@ -135,6 +146,7 @@ public class PropertyContextExtractor {
         vars.put("non_far_area", nonFarArea);
         vars.put("built_up_area", builtUpArea);
         vars.put("total_built_up_area", builtUpArea);
+        vars.put("c4_built_up_area", c4BuiltUpArea);
         vars.put("carpet_area", carpetArea);
         vars.put("covered_area", firstPositive(details, "coveredArea", "covered_area").max(builtUpArea));
         vars.put("plot_area", plotArea);
@@ -161,10 +173,12 @@ public class PropertyContextExtractor {
         // not additional citizen questions.
         boolean opdAreaProvided = questionAnswers.containsKey("opd_area")
                 || (details.containsKey("opdArea") && details.get("opdArea") != null)
-                || (details.containsKey("opd_area") && details.get("opd_area") != null);
+                || (details.containsKey("opd_area") && details.get("opd_area") != null)
+                || (details.containsKey("opdEarmarkedArea") && details.get("opdEarmarkedArea") != null);
         BigDecimal questionOpdArea = questionAnswers.get("opd_area");
         BigDecimal detailOpdArea = null;
-        Object rawOpdArea = details.containsKey("opdArea") ? details.get("opdArea") : details.get("opd_area");
+        Object rawOpdArea = details.containsKey("opdArea") ? details.get("opdArea")
+                : (details.containsKey("opd_area") ? details.get("opd_area") : details.get("opdEarmarkedArea"));
         if (rawOpdArea != null) {
             try {
                 detailOpdArea = new BigDecimal(rawOpdArea.toString().trim());
@@ -190,6 +204,27 @@ public class PropertyContextExtractor {
         vars.put("is_hospital_property", BigDecimal.ZERO);
 
         return vars;
+    }
+
+    /**
+     * Sum only unit-level built-up area values for C-4 statutory bed minimums.
+     * Super-built-up and carpet area are intentionally not treated as built-up area.
+     */
+    private BigDecimal sumActiveUnitExplicitBuiltUpArea(Property property) {
+        if (property == null || property.getUnits() == null || property.getUnits().isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        for (org.egov.wscalculation.web.models.Unit unit : property.getUnits()) {
+            if (unit == null || Boolean.FALSE.equals(unit.getActive()) || unit.getConstructionDetail() == null) {
+                continue;
+            }
+            BigDecimal area = unit.getConstructionDetail().getBuiltUpArea();
+            if (area != null && area.compareTo(BigDecimal.ZERO) > 0) {
+                total = total.add(area);
+            }
+        }
+        return total;
     }
 
     /**
@@ -230,6 +265,33 @@ public class PropertyContextExtractor {
             }
         }
         return false;
+    }
+
+    private BigDecimal firstPositiveStrict(Map<String, Object> details, String... keys) {
+        if (details == null) {
+            return BigDecimal.ZERO;
+        }
+        for (String key : keys) {
+            Object raw = details.get(key);
+            if (raw == null || raw.toString().trim().isEmpty()) {
+                continue;
+            }
+            final BigDecimal value;
+            try {
+                value = new BigDecimal(raw.toString().trim().replace(",", ""));
+            } catch (NumberFormatException ex) {
+                throw new IllegalArgumentException("Property additionalDetails." + key
+                        + " must be a valid numeric built-up area for C-4; received '" + raw + "'.", ex);
+            }
+            if (value.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("Property additionalDetails." + key
+                        + " cannot be negative for C-4 built-up area.");
+            }
+            if (value.compareTo(BigDecimal.ZERO) > 0) {
+                return value;
+            }
+        }
+        return BigDecimal.ZERO;
     }
 
     private BigDecimal firstPositive(Map<String, Object> details, String... keys) {
