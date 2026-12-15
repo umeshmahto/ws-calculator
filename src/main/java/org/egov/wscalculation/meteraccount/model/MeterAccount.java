@@ -42,6 +42,14 @@ public class MeterAccount {
     @JsonProperty("oldConnectionNo")
     private String oldConnectionNo;
 
+    @Size(max = 64)
+    @JsonProperty("consumerUuid")
+    private String consumerUuid;
+
+    @Size(max = 128)
+    @JsonProperty("consumerEmail")
+    private String consumerEmail;
+
     @Size(max = 256)
     @JsonProperty("consumerName")
     private String consumerName;
@@ -87,6 +95,10 @@ public class MeterAccount {
     @Size(max = 16)
     @JsonProperty("accountStatus")
     private String accountStatus;
+
+    /** Optional DJB billing inputs; deliberately independent of Property Service. */
+    @JsonProperty("billingProfile")
+    private MeterAccountBillingProfile billingProfile;
 
     @JsonProperty("auditDetails")
     private AuditDetails auditDetails;

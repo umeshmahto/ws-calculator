@@ -2,6 +2,10 @@ package org.egov.wscalculation.meteraccount.repository.rowmapper;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.io.IOException;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.egov.wscalculation.meteraccount.model.MeterAccountBillingProfile;
 
 import org.egov.wscalculation.meteraccount.model.MeterAccount;
 import org.egov.wscalculation.web.models.AuditDetails;
@@ -10,6 +14,12 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class MeterAccountRowMapper implements RowMapper<MeterAccount> {
+
+    private final ObjectMapper objectMapper;
+
+    public MeterAccountRowMapper(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
 
     @Override
     public MeterAccount mapRow(ResultSet rs, int rowNum) throws SQLException {
@@ -25,6 +35,8 @@ public class MeterAccountRowMapper implements RowMapper<MeterAccount> {
                 .tenantId(rs.getString("tenantid"))
                 .connectionNo(rs.getString("connectionno"))
                 .oldConnectionNo(rs.getString("oldconnectionno"))
+                .consumerUuid(rs.getString("consumeruuid"))
+                .consumerEmail(rs.getString("consumeremail"))
                 .consumerName(rs.getString("consumername"))
                 .consumerAddress(rs.getString("consumeraddress"))
                 .categoryCode(rs.getString("categorycode"))
@@ -36,8 +48,20 @@ public class MeterAccountRowMapper implements RowMapper<MeterAccount> {
                 .zoneLocation(rs.getString("zonelocation"))
                 .meterReaderKey(rs.getString("meterreaderkey"))
                 .accountStatus(rs.getString("accountstatus"))
+                .billingProfile(readBillingProfile(rs.getString("billingprofile")))
                 .auditDetails(auditDetails)
                 .build();
+    }
+
+    private MeterAccountBillingProfile readBillingProfile(String json) throws SQLException {
+        if (json == null || json.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, MeterAccountBillingProfile.class);
+        } catch (IOException exception) {
+            throw new SQLException("Unable to deserialize eg_ws_meteraccount.billingprofile", exception);
+        }
     }
 
     private Long nullableLong(ResultSet rs, String column) throws SQLException {

@@ -164,6 +164,7 @@
 						<class>org.egov.wscalculation.web.models.MeterReadingResponse</class>
 						<class>org.egov.wscalculation.web.models.MeterReadingSearchCriteria</class>
 						<class>org.egov.wscalculation.meteraccount.model.MeterAccount</class>
+						<class>org.egov.wscalculation.meteraccount.model.MeterAccountBillingProfile</class>
 						<class>org.egov.wscalculation.meteraccount.web.model.MeterAccountRequest</class>
 						<class>org.egov.wscalculation.meteraccount.web.model.MeterAccountSearchRequest</class>
 						<class>org.egov.wscalculation.meteraccount.web.model.MeterAccountResponse</class>

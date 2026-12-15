@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 
 import org.egov.wscalculation.meteraccount.model.MeterAccount;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.egov.wscalculation.meteraccount.repository.rowmapper.MeterAccountRowMapper;
 import org.egov.wscalculation.meteraccount.web.model.MeterAccountSearchRequest;
 import org.egov.wscalculation.web.models.AuditDetails;
@@ -36,7 +37,7 @@ class MeterAccountDaoImplTest {
     @BeforeEach
     void setUp() {
         queryBuilder = new MeterAccountQueryBuilder();
-        dao = new MeterAccountDaoImpl(jdbcTemplate, queryBuilder, rowMapper);
+        dao = new MeterAccountDaoImpl(jdbcTemplate, queryBuilder, rowMapper, new ObjectMapper());
     }
 
     @Test
@@ -80,16 +81,16 @@ class MeterAccountDaoImplTest {
                 .categoryCode("CAT_I").accountStatus("INACTIVE")
                 .auditDetails(AuditDetails.builder().lastModifiedBy("operator").lastModifiedTime(300L).build())
                 .build();
-        when(jdbcTemplate.update(eq(queryBuilder.update()), isNull(), isNull(), isNull(), eq("CAT_I"), isNull(), isNull(),
-                isNull(), isNull(), isNull(), isNull(), isNull(), eq("INACTIVE"), eq("operator"), eq(300L),
-                eq("dl.djb"), eq("ACCT-9"), eq(200L))).thenReturn(1);
+        when(jdbcTemplate.update(eq(queryBuilder.update()), isNull(), isNull(), isNull(), isNull(), isNull(),
+                isNull(), eq("CAT_I"), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
+                eq("INACTIVE"), eq("operator"), eq(300L), eq("dl.djb"), eq("ACCT-9"), eq(200L))).thenReturn(1);
 
         int updated = dao.update(account, 200L);
 
         org.junit.jupiter.api.Assertions.assertEquals(1, updated);
-        verify(jdbcTemplate).update(eq(queryBuilder.update()), isNull(), isNull(), isNull(), eq("CAT_I"), isNull(), isNull(),
-                isNull(), isNull(), isNull(), isNull(), isNull(), eq("INACTIVE"), eq("operator"), eq(300L),
-                eq("dl.djb"), eq("ACCT-9"), eq(200L));
+        verify(jdbcTemplate).update(eq(queryBuilder.update()), isNull(), isNull(), isNull(), isNull(), isNull(),
+                isNull(), eq("CAT_I"), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
+                eq("INACTIVE"), eq("operator"), eq(300L), eq("dl.djb"), eq("ACCT-9"), eq(200L));
     }
 
 
@@ -113,7 +114,7 @@ class MeterAccountDaoImplTest {
     void createStatementIncludesNullableOldConnectionNumberColumn() {
         String sql = queryBuilder.insert();
         assertTrue(sql.contains("oldconnectionno"));
-        assertEquals(19, sql.chars().filter(ch -> ch == '?').count());
+        assertEquals(22, sql.chars().filter(ch -> ch == '?').count());
     }
 
     @Test

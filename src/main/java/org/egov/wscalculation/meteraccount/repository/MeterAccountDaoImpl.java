@@ -3,6 +3,9 @@ package org.egov.wscalculation.meteraccount.repository;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.egov.wscalculation.meteraccount.model.MeterAccount;
 import org.egov.wscalculation.meteraccount.repository.rowmapper.MeterAccountRowMapper;
 import org.egov.wscalculation.meteraccount.web.model.MeterAccountSearchRequest;
@@ -16,40 +19,42 @@ public class MeterAccountDaoImpl implements MeterAccountDao {
     private final JdbcTemplate jdbcTemplate;
     private final MeterAccountQueryBuilder queryBuilder;
     private final MeterAccountRowMapper rowMapper;
+    private final ObjectMapper objectMapper;
 
     public MeterAccountDaoImpl(JdbcTemplate jdbcTemplate, MeterAccountQueryBuilder queryBuilder,
-            MeterAccountRowMapper rowMapper) {
+            MeterAccountRowMapper rowMapper, ObjectMapper objectMapper) {
         this.jdbcTemplate = jdbcTemplate;
         this.queryBuilder = queryBuilder;
         this.rowMapper = rowMapper;
+        this.objectMapper = objectMapper;
     }
 
     @Override
     public int create(MeterAccount account) {
         return jdbcTemplate.update(queryBuilder.insert(), account.getId(), account.getTenantId(),
-                account.getConnectionNo(), account.getOldConnectionNo(), account.getConsumerName(), account.getConsumerAddress(),
-                account.getCategoryCode(), account.getMobileNumber(), account.getMeterNumber(),
+                account.getConnectionNo(), account.getOldConnectionNo(), account.getConsumerUuid(), account.getConsumerEmail(),
+                account.getConsumerName(), account.getConsumerAddress(), account.getCategoryCode(), account.getMobileNumber(), account.getMeterNumber(),
                 account.getMeterModel(), account.getMeterInstallationDate(), account.getAccountActivationDate(),
                 account.getZoneLocation(), account.getMeterReaderKey(), account.getAccountStatus(),
-                account.getAuditDetails().getCreatedBy(), account.getAuditDetails().getCreatedTime(),
+                serializeBillingProfile(account), account.getAuditDetails().getCreatedBy(), account.getAuditDetails().getCreatedTime(),
                 account.getAuditDetails().getLastModifiedBy(), account.getAuditDetails().getLastModifiedTime());
     }
 
     @Override
     public int registerIfAbsent(MeterAccount account) {
         return jdbcTemplate.update(queryBuilder.registerIfAbsent(), account.getId(), account.getTenantId(),
-                account.getConnectionNo(), account.getOldConnectionNo(), account.getConsumerName(), account.getConsumerAddress(),
-                account.getCategoryCode(), account.getMobileNumber(), account.getMeterNumber(),
+                account.getConnectionNo(), account.getOldConnectionNo(), account.getConsumerUuid(), account.getConsumerEmail(),
+                account.getConsumerName(), account.getConsumerAddress(), account.getCategoryCode(), account.getMobileNumber(), account.getMeterNumber(),
                 account.getMeterModel(), account.getMeterInstallationDate(), account.getAccountActivationDate(),
                 account.getZoneLocation(), account.getMeterReaderKey(), account.getAccountStatus(),
-                account.getAuditDetails().getCreatedBy(), account.getAuditDetails().getCreatedTime(),
+                serializeBillingProfile(account), account.getAuditDetails().getCreatedBy(), account.getAuditDetails().getCreatedTime(),
                 account.getAuditDetails().getLastModifiedBy(), account.getAuditDetails().getLastModifiedTime());
     }
 
     @Override
     public int update(MeterAccount account, Long expectedLastModifiedTime) {
         return jdbcTemplate.update(queryBuilder.update(), account.getConsumerName(), account.getConsumerAddress(),
-                account.getOldConnectionNo(), account.getCategoryCode(), account.getMobileNumber(), account.getMeterNumber(), account.getMeterModel(),
+                account.getConsumerUuid(), account.getConsumerEmail(), serializeBillingProfile(account), account.getOldConnectionNo(), account.getCategoryCode(), account.getMobileNumber(), account.getMeterNumber(), account.getMeterModel(),
                 account.getMeterInstallationDate(), account.getAccountActivationDate(), account.getZoneLocation(),
                 account.getMeterReaderKey(), account.getAccountStatus(), account.getAuditDetails().getLastModifiedBy(),
                 account.getAuditDetails().getLastModifiedTime(), account.getTenantId(), account.getConnectionNo(),
@@ -123,6 +128,17 @@ public class MeterAccountDaoImpl implements MeterAccountDao {
         if (StringUtils.hasText(criteria.getConsumerName())) {
             query.sql.append(" AND LOWER(consumername) LIKE LOWER(?)");
             query.arguments.add("%" + criteria.getConsumerName().trim() + "%");
+        }
+    }
+
+    private String serializeBillingProfile(MeterAccount account) {
+        if (account == null || account.getBillingProfile() == null) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(account.getBillingProfile());
+        } catch (JsonProcessingException exception) {
+            throw new IllegalArgumentException("Unable to serialize Meter Account billingProfile", exception);
         }
     }
 

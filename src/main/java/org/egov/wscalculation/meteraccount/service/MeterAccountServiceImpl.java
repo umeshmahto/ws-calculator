@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.egov.common.contract.request.RequestInfo;
 import org.egov.common.contract.request.User;
 import org.egov.wscalculation.meteraccount.model.MeterAccount;
+import org.egov.wscalculation.meteraccount.model.MeterAccountBillingProfile;
 import org.egov.wscalculation.meteraccount.repository.MeterAccountDao;
 import org.egov.wscalculation.meteraccount.web.model.MeterAccountSearchRequest;
 import org.egov.wscalculation.web.models.AuditDetails;
@@ -167,6 +168,18 @@ public class MeterAccountServiceImpl implements MeterAccountService {
             existing.setConsumerAddress(trimToNull(incoming.getConsumerAddress()));
             validateLength(existing.getConsumerAddress(), 2048, "consumerAddress");
         }
+        if (incoming.getConsumerUuid() != null) {
+            existing.setConsumerUuid(trimToNull(incoming.getConsumerUuid()));
+            validateLength(existing.getConsumerUuid(), 64, "consumerUuid");
+        }
+        if (incoming.getConsumerEmail() != null) {
+            existing.setConsumerEmail(trimToNull(incoming.getConsumerEmail()));
+            validateLength(existing.getConsumerEmail(), 128, "consumerEmail");
+        }
+        if (incoming.getBillingProfile() != null) {
+            validateBillingProfile(incoming.getBillingProfile());
+            existing.setBillingProfile(incoming.getBillingProfile());
+        }
         if (incoming.getOldConnectionNo() != null) {
             existing.setOldConnectionNo(trimToNull(incoming.getOldConnectionNo()));
             validateLength(existing.getOldConnectionNo(), 64, "oldConnectionNo");
@@ -314,6 +327,8 @@ public class MeterAccountServiceImpl implements MeterAccountService {
     private void normalizeOptionalFields(MeterAccount account) {
         account.setConsumerName(trimToNull(account.getConsumerName()));
         account.setConsumerAddress(trimToNull(account.getConsumerAddress()));
+        account.setConsumerUuid(trimToNull(account.getConsumerUuid()));
+        account.setConsumerEmail(trimToNull(account.getConsumerEmail()));
         account.setOldConnectionNo(trimToNull(account.getOldConnectionNo()));
         account.setMobileNumber(trimToNull(account.getMobileNumber()));
         account.setMeterNumber(normalizeMeterField(account.getMeterNumber()));
@@ -322,6 +337,9 @@ public class MeterAccountServiceImpl implements MeterAccountService {
         account.setMeterReaderKey(trimToNull(account.getMeterReaderKey()));
         validateLength(account.getConsumerName(), 256, "consumerName");
         validateLength(account.getConsumerAddress(), 2048, "consumerAddress");
+        validateLength(account.getConsumerUuid(), 64, "consumerUuid");
+        validateLength(account.getConsumerEmail(), 128, "consumerEmail");
+        validateBillingProfile(account.getBillingProfile());
         validateLength(account.getOldConnectionNo(), 64, "oldConnectionNo");
         validateLength(account.getMobileNumber(), 24, "mobileNumber");
         validateLength(account.getMeterNumber(), 128, "meterNumber");
@@ -330,6 +348,32 @@ public class MeterAccountServiceImpl implements MeterAccountService {
         validateLength(account.getMeterReaderKey(), 128, "meterReaderKey");
     }
 
+
+    private void validateBillingProfile(MeterAccountBillingProfile profile) {
+        if (profile == null) {
+            return;
+        }
+        validateLength(profile.getPropertyUsage(), 128, "billingProfile.propertyUsage");
+        validateNonNegative(profile.getBuiltUpAreaSqm(), "billingProfile.builtUpAreaSqm");
+        validateNonNegative(profile.getPropertyAreaSqm(), "billingProfile.propertyAreaSqm");
+        validateNonNegative(profile.getFunctionalSiteCount(), "billingProfile.functionalSiteCount");
+        validateNonNegative(profile.getNumberOfRooms(), "billingProfile.numberOfRooms");
+        validateNonNegative(profile.getNumberOfBeds(), "billingProfile.numberOfBeds");
+        validateNonNegative(profile.getDwellingUnitCount(), "billingProfile.dwellingUnitCount");
+        validateNonNegative(profile.getEligibleConnectionCount(), "billingProfile.eligibleConnectionCount");
+    }
+
+    private void validateNonNegative(Integer value, String fieldName) {
+        if (value != null && value.intValue() < 0) {
+            throw new IllegalArgumentException(fieldName + " cannot be negative");
+        }
+    }
+
+    private void validateNonNegative(java.math.BigDecimal value, String fieldName) {
+        if (value != null && value.signum() < 0) {
+            throw new IllegalArgumentException(fieldName + " cannot be negative");
+        }
+    }
 
     private void validateLength(String value, int maxLength, String fieldName) {
         if (value != null && value.length() > maxLength) {
