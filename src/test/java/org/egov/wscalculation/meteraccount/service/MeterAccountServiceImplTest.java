@@ -327,6 +327,28 @@ class MeterAccountServiceImplTest {
         verify(dao, never()).search(any(MeterAccountSearchRequest.class), anyInt(), anyInt());
     }
 
+    @Test
+    void getByTenantAndConnectionNoUsesTenantScopedDaoLookup() {
+        MeterAccount expected = account("dl.djb", "ACCT-LOOKUP", "CAT_I");
+        when(dao.findByTenantAndConnectionNo("dl.djb", "ACCT-LOOKUP")).thenReturn(expected);
+
+        MeterAccount actual = service.getByTenantAndConnectionNo(" dl.djb ", " ACCT-LOOKUP ",
+                requestInfo("meter-reader"));
+
+        assertEquals(expected, actual);
+        verify(dao).findByTenantAndConnectionNo("dl.djb", "ACCT-LOOKUP");
+    }
+
+    @Test
+    void getByTenantAndConnectionNoRejectsTenantMismatchBeforeDaoLookup() {
+        RequestInfo requestInfo = requestInfo("meter-reader");
+        requestInfo.getUserInfo().setTenantId("dl.other");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.getByTenantAndConnectionNo("dl.djb", "ACCT-LOOKUP", requestInfo));
+        verify(dao, never()).findByTenantAndConnectionNo(any(), any());
+    }
+
     private MeterAccount account(String tenantId, String connectionNo, String categoryCode) {
         return MeterAccount.builder().tenantId(tenantId).connectionNo(connectionNo)
                 .categoryCode(categoryCode).accountStatus("ACTIVE").meterNumber("MTR-001")
