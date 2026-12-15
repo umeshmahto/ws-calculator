@@ -124,6 +124,19 @@ public class UsageCodeResolver {
         return findPropertyType2Entry(masterData, propertyTypeCode);
     }
 
+    /**
+     * Resolves the active PropertyType2 record using propertyTypeCode first,
+     * falling back to usageCategory when propertyTypeCode is absent.
+     */
+    public Map<String, Object> findPropertyType2Record(Map<String, Object> masterData,
+            String propertyTypeCode, String usageCategory) {
+        Map<String, Object> entry = findPropertyType2Entry(masterData, propertyTypeCode);
+        if (entry == null && StringUtils.isNotBlank(usageCategory)) {
+            entry = findPropertyType2Entry(masterData, usageCategory);
+        }
+        return entry;
+    }
+
     private String validatePropertyCategory(Map<String, Object> masterData,
             Map<String, Object> propertyTypeEntry, String requestedPropertyCategory) {
         List<Map<String, Object>> categories = toMapList(
@@ -590,6 +603,9 @@ public class UsageCodeResolver {
     }
 
     private boolean equalsAnyIgnoreCase(String value, String... candidates) {
+        if (StringUtils.isBlank(value)) {
+            return false;
+        }
         for (String candidate : candidates) {
             if (StringUtils.isNotBlank(candidate) && value.trim().equalsIgnoreCase(candidate.trim())) {
                 return true;

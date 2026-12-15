@@ -129,33 +129,39 @@ public class WaterDemandCalculator {
         // PropertyType2.questions contains stable question codes. Answers must be
         // persisted as additionalDetails.questions[{questionCode, answer}]. Missing
         // configured inputs fail fast; legacy sibling fields are never fallbacks.
-        Map<String, Object> propertyTypeEntry = usageCodeResolver.findPropertyType2Record(masterData, property.getPropertyType());
+        Map<String, Object> propertyDetails = contextExtractor.getPropertyAdditionalDetailsMap(property);
+        Map<String, Object> propertyTypeEntry = usageCodeResolver.findPropertyType2Record(masterData,
+                property.getPropertyType(), resolveEffectiveUsageCategory(property, propertyDetails));
         if (propertyTypeEntry == null) {
             throw new IllegalStateException("Selected PropertyType2 record was not found for property type '"
                     + property.getPropertyType() + "'.");
         }
-        Map<String, Object> propertyDetails = contextExtractor.getPropertyAdditionalDetailsMap(property);
+        String canonicalPropertyTypeCode = propertyTypeEntry.get("code") == null
+                ? property.getPropertyType() : propertyTypeEntry.get("code").toString().trim();
         PropertyQuestionAnswerResolver.validateRequiredQuestions(propertyDetails,
-                propertyTypeEntry.get("questions"), property.getPropertyType());
+                propertyTypeEntry.get("questions"), canonicalPropertyTypeCode);
         Object selectedCategoryType = propertyDetails.get("categoryType");
         PropertyQuestionAnswerResolver.validateCategoryTypeSelection(propertyDetails, propertyTypeEntry,
                 selectedCategoryType == null ? null : selectedCategoryType.toString());
 
         Map<String, BigDecimal> context = contextExtractor.extractContextVariablesForNormsV2(property);
 
-        // C-4 uses sanctioned beds subject to the minimum-bed floor calculated
-        // from the verified built-up area and facility type (Hospital/Nursing Home).
+        // C-4 facility applicability is selected by the revised DJB plot-area
+        // rules. PropertyType2.facilityType is retained as the declared master
+        // classification and is validated/logged, but the applicable demand
+        // branch (Hospital vs Nursing Home) is derived from plot area because
+        // the DJB sheet explicitly says which norms apply at each plot size.
         if ("C-4".equalsIgnoreCase(usageCode)) {
-            configureC4FacilityContext(propertyTypeEntry, context);
+            configureC4FacilityContext(propertyTypeEntry, matchedNorm, context);
         }
 
         // B-2 has two IFC calculation bases, but both use the same Commercial
         // property category and the same B-2 water-demand formula. The use class
         // is taken from the selected PropertyType2 record, never guessed from a label.
         if ("B-2".equalsIgnoreCase(usageCode)) {
-            String useClass = usageCodeResolver.resolveDemandNormSubType(masterData, property.getPropertyType());
+            String useClass = usageCodeResolver.resolveDemandNormSubType(masterData, canonicalPropertyTypeCode);
             if (!"MERCANTILE".equalsIgnoreCase(useClass) && !"ASSEMBLY".equalsIgnoreCase(useClass)) {
-                throw new IllegalStateException("Selected B-2 PropertyType2 entry '" + property.getPropertyType()
+                throw new IllegalStateException("Selected B-2 PropertyType2 entry '" + canonicalPropertyTypeCode
                         + "' must configure demandNormSubType as MERCANTILE or ASSEMBLY.");
             }
             context.put("is_assembly_use", "ASSEMBLY".equalsIgnoreCase(useClass) ? BigDecimal.ONE : BigDecimal.ZERO);
@@ -165,26 +171,96 @@ public class WaterDemandCalculator {
         result.setMatchedNormName(matchedNorm.get("name") == null ? null : matchedNorm.get("name").toString());
         result.setContextVariables(context);
         strategy.processGroupDemand(result, matchedNorm, context);
-        applyPropertyIfcOverride(property, masterData, matchedNorm, result);
+        applyPropertyIfcOverride(canonicalPropertyTypeCode, masterData, matchedNorm, result);
 
         printCalculationReport(property, matchedNorm, result);
         return result;
     }
 
+    private String resolveEffectiveUsageCategory(Property property, Map<String, Object> details) {
+        if (details != null) {
+            for (String key : new String[] { "rawUsageType", "usageCategoryDetail", "subUsageCategory" }) {
+                Object val = details.get(key);
+                if (val != null && StringUtils.isNotBlank(val.toString())) {
+                    return val.toString().trim();
+                }
+            }
+        }
+        return property == null ? null : property.getUsageCategory();
+    }
+
+    @SuppressWarnings("unchecked")
     private void configureC4FacilityContext(Map<String, Object> propertyTypeEntry,
-            Map<String, BigDecimal> context) {
-        Object rawFacilityType = propertyTypeEntry.get("facilityType");
-        String facilityType = rawFacilityType == null ? ""
-                : rawFacilityType.toString().trim().toUpperCase(java.util.Locale.ROOT);
-        if (!"HOSPITAL".equals(facilityType) && !"NURSING_HOME".equals(facilityType)) {
+            Map<String, Object> matchedNorm, Map<String, BigDecimal> context) {
+        Object rawDeclaredFacilityType = propertyTypeEntry.get("facilityType");
+        String declaredFacilityType = rawDeclaredFacilityType == null ? ""
+                : rawDeclaredFacilityType.toString().trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"HOSPITAL".equals(declaredFacilityType) && !"NURSING_HOME".equals(declaredFacilityType)) {
             throw new IllegalStateException("C-4 PropertyType2 entry '" + propertyTypeEntry.get("code")
-                    + "' must configure facilityType as HOSPITAL or NURSING_HOME. Do not infer it from the display name.");
+                    + "' must configure facilityType as HOSPITAL or NURSING_HOME.");
         }
 
-        // The explicit facilityType selects the facility-specific area denominator
-        // and the corresponding plot-area applicability rule. Do not infer it from
-        // display labels in the calculator.
-        context.put("is_hospital_property", "HOSPITAL".equals(facilityType) ? BigDecimal.ONE : BigDecimal.ZERO);
+        Object rawRules = matchedNorm.get("facilityPlotAreaRules");
+        if (!(rawRules instanceof Map<?, ?>)) {
+            throw new IllegalStateException("C-4 facilityPlotAreaRules must be configured in WaterDemandNorms2.");
+        }
+        Map<String, Object> plotAreaRules = (Map<String, Object>) rawRules;
+        BigDecimal plotArea = context.get("plot_area");
+        if (plotArea == null || plotArea.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalStateException("C-4 requires a positive plotArea to determine whether Hospital or Nursing Home norms apply.");
+        }
+
+        String hospitalRule = configuredPlotAreaRule(plotAreaRules, "HOSPITAL");
+        String nursingHomeRule = configuredPlotAreaRule(plotAreaRules, "NURSING_HOME");
+        boolean hospitalApplicable = evaluatePlotAreaRule(hospitalRule, context);
+        boolean nursingHomeApplicable = evaluatePlotAreaRule(nursingHomeRule, context);
+
+        if (hospitalApplicable && nursingHomeApplicable) {
+            Object rawBoundary = matchedNorm.get("plotAreaBoundaryOverlapSqm");
+            String boundary = rawBoundary == null ? plotArea.stripTrailingZeros().toPlainString()
+                    : rawBoundary.toString();
+            throw new IllegalStateException("C-4 facility classification is ambiguous at plot area " + boundary
+                    + " sqm: both Hospital and Nursing Home plot-area rules apply. Obtain DJB clarification "
+                    + "and update WaterDemandNorms2 before calculating this property.");
+        }
+        if (!hospitalApplicable && !nursingHomeApplicable) {
+            throw new IllegalStateException("C-4 plot area " + plotArea.stripTrailingZeros().toPlainString()
+                    + " sqm does not match either configured Hospital or Nursing Home applicability rule in MDMS.");
+        }
+
+        // DJB's C-4 row makes plot area the authority for choosing the applicable
+        // facility norm: Hospital at/above its configured threshold and Nursing
+        // Home at/below its configured threshold. Do not fail merely because the
+        // PropertyType2 display/master classification disagrees with that rule.
+        // Keep the declared classification in the property record and make the
+        // discrepancy visible in logs for PT/DJB data reconciliation.
+        String applicableFacilityType = hospitalApplicable ? "HOSPITAL" : "NURSING_HOME";
+        boolean isHospital = "HOSPITAL".equals(applicableFacilityType);
+        context.put("is_hospital_property", isHospital ? BigDecimal.ONE : BigDecimal.ZERO);
+        context.put("is_nursing_home_property", isHospital ? BigDecimal.ZERO : BigDecimal.ONE);
+
+        if (!declaredFacilityType.equals(applicableFacilityType)) {
+            log.warn("C-4 facility classification differs from PropertyType2: propertyTypeCode={}, "
+                            + "declaredFacilityType={}, plotArea={}, applicableFacilityType={} (selected from MDMS plot-area rules).",
+                    propertyTypeEntry.get("code"), declaredFacilityType, plotArea, applicableFacilityType);
+        } else {
+            log.info("C-4 facility classification resolved: propertyTypeCode={}, facilityType={}, plotArea={}",
+                    propertyTypeEntry.get("code"), applicableFacilityType, plotArea);
+        }
+    }
+
+    private String configuredPlotAreaRule(Map<String, Object> rules, String facilityType) {
+        Object rawRule = rules.get(facilityType);
+        String rule = rawRule == null ? null : rawRule.toString().trim();
+        if (StringUtils.isBlank(rule)) {
+            throw new IllegalStateException("C-4 plot-area applicability rule is missing for " + facilityType + ".");
+        }
+        return rule;
+    }
+
+    private boolean evaluatePlotAreaRule(String rule, Map<String, BigDecimal> context) {
+        BigDecimal result = expressionEvaluator.evaluateExpression("IF(" + rule + ", 1, 0)", context);
+        return result.compareTo(BigDecimal.ONE) == 0;
     }
 
     /**
@@ -193,9 +269,8 @@ public class WaterDemandCalculator {
      * result for audit, while the chargeable IFC demand is overridden to zero.
      */
     @SuppressWarnings("unchecked")
-    private void applyPropertyIfcOverride(Property property, Map<String, Object> masterData,
+    private void applyPropertyIfcOverride(String propertyTypeCode, Map<String, Object> masterData,
             Map<String, Object> matchedNorm, WaterDemandResult result) {
-        String propertyTypeCode = property == null ? null : property.getPropertyType();
         String override = usageCodeResolver.resolvePropertyIfcOverride(masterData, propertyTypeCode);
         String reason = null;
 

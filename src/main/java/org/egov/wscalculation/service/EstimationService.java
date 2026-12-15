@@ -434,7 +434,9 @@ public class EstimationService {
 							String code = String.valueOf(propCatMap.get("code"));
 							if ("Residential".equalsIgnoreCase(code)) {
 								requestConnectionCategory = "DOMESTIC";
-							} else if ("Commercial".equalsIgnoreCase(code)) {
+							} else if ("Commercial".equalsIgnoreCase(code)
+									|| "Institutional".equalsIgnoreCase(code)
+									|| "Industrial".equalsIgnoreCase(code)) {
 								requestConnectionCategory = "COMMERCIAL";
 							}
 						}
@@ -442,7 +444,9 @@ public class EstimationService {
 						String code = (String) propCategoryObj;
 						if ("Residential".equalsIgnoreCase(code)) {
 							requestConnectionCategory = "DOMESTIC";
-						} else if ("Commercial".equalsIgnoreCase(code)) {
+						} else if ("Commercial".equalsIgnoreCase(code)
+								|| "Institutional".equalsIgnoreCase(code)
+								|| "Industrial".equalsIgnoreCase(code)) {
 							requestConnectionCategory = "COMMERCIAL";
 						}
 					}
@@ -727,6 +731,12 @@ public class EstimationService {
 		
 		if (waterDemandLPD == null || waterDemandLPD.compareTo(BigDecimal.ZERO) <= 0) {
 			log.warn("Water Demand calculated as ZERO.");
+			BigDecimal zeroScaled = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+			populateCalculationDetail(criteria, property, masterData, colonyCategory, plotArea, minimumPlotArea,
+					waterDemand, zeroScaled, zeroScaled, zeroScaled, zeroScaled, zeroScaled,
+					zeroScaled, zeroScaled, zeroScaled, zeroScaled,
+					false, null, zeroScaled, zeroScaled, zeroScaled,
+					false, null, zeroScaled, zeroScaled, zeroScaled);
 			return BigDecimal.ZERO;
 		}
 
@@ -862,6 +872,24 @@ public class EstimationService {
 		log.info("======================================================================");
 		// ====================================================================
 
+		populateCalculationDetail(criteria, property, masterData, colonyCategory, plotArea, minimumPlotArea,
+				waterDemand, waterDemandLPD, waterRate, sewerRate, waterIFC, sewerIFC, grossIFC,
+				rebatePercentage, rebateAmount, netIFCAfterColonyRebate, isInstitutionalRebateEligible,
+				institutionalRebateReason, institutionalRebatePercentage, institutionalRebateAmount,
+				netIFCAfterInstitutionalRebate, isDwellingRebateEligible, dwellingRebateReason,
+				dwellingRebatePercentage, dwellingRebateAmount, netIFCAfterDwellingRebate);
+		return netIFC;
+	}
+
+	private void populateCalculationDetail(CalculationCriteria criteria, Property property,
+			Map<String, Object> masterData, String colonyCategory, BigDecimal plotArea, BigDecimal minimumPlotArea,
+			WaterDemandResult waterDemand, BigDecimal waterDemandLPD, BigDecimal waterRate, BigDecimal sewerRate,
+			BigDecimal waterIFC, BigDecimal sewerIFC, BigDecimal grossIFC, BigDecimal rebatePercentage,
+			BigDecimal rebateAmount, BigDecimal netIFCAfterColonyRebate, boolean isInstitutionalRebateEligible,
+			String institutionalRebateReason, BigDecimal institutionalRebatePercentage,
+			BigDecimal institutionalRebateAmount, BigDecimal netIFCAfterInstitutionalRebate,
+			boolean isDwellingRebateEligible, String dwellingRebateReason, BigDecimal dwellingRebatePercentage,
+			BigDecimal dwellingRebateAmount, BigDecimal netIFC) {
 		try {
 		    Map<String, Object> infraBreakdown = new LinkedHashMap<>();
 		    infraBreakdown.put("resolvedBuildingType", waterDemandCalculator.resolveUsageCategoryCode(property, masterData));
@@ -937,7 +965,7 @@ public class EstimationService {
 				.dwellingRebateReason(dwellingRebateReason)
 				.dwellingRebatePercentage(dwellingRebatePercentage.setScale(2, RoundingMode.HALF_UP))
 				.dwellingRebateAmount(dwellingRebateAmount.setScale(2, RoundingMode.HALF_UP))
-				.netIFCAfterDwellingRebate(netIFCAfterDwellingRebate)
+				.netIFCAfterDwellingRebate(netIFC)
 		        .netIFC(netIFC)
 		        .build();
 
@@ -948,7 +976,6 @@ public class EstimationService {
 		        .build();
 
 		criteria.setCalculationDetail(calcDetail);
-		return netIFC;
 	}
 
 
@@ -1058,9 +1085,14 @@ public class EstimationService {
 
 	    switch (connectionCategory.trim().toUpperCase()) {
 	        case "NON_DOMESTIC":
+	        case "NON-DOMESTIC":
+	        case "COMMERCIAL":
+	        case "INSTITUTIONAL":
+	        case "INDUSTRIAL":
 	            return "COMMERCIAL";
 
 	        case "DOMESTIC":
+	        case "RESIDENTIAL":
 	            return "DOMESTIC";
 
 	        default:
@@ -1331,6 +1363,12 @@ public class EstimationService {
 	    if (request.getNumberOfFloors() != null) {
 	        additionalDetails.put("numberOfFloors", request.getNumberOfFloors());
 	    }
+	    if (request.getFarArea() != null) {
+	        additionalDetails.put("farArea", request.getFarArea());
+	    }
+	    if (request.getBuiltUpArea() != null) {
+	        additionalDetails.put("builtUpArea", request.getBuiltUpArea());
+	    }
 
 	    // Occupancy values are accepted only as stable questionCode/answer pairs.
     // Do not write deprecated sibling fields such as numberOfDwellingUnits,
@@ -1338,8 +1376,8 @@ public class EstimationService {
     if (request.getQuestions() != null) {
         additionalDetails.put("questions", request.getQuestions());
     }
-    // C-4 OPD area is a required measurement from the approved plan. It is not
-    // an occupancy count; zero is accepted only when no separate OPD area applies.
+    // OPD area is an optional area attribute used by C-4 when it is supplied
+    // from an approved source; it is not a separate occupancy-count field.
     if (request.getOpdArea() != null) {
         additionalDetails.put("opdArea", request.getOpdArea());
     }
@@ -1359,10 +1397,12 @@ public class EstimationService {
 
 	    mockProperty.setTenantId(tenantId);
 
+	    String effectiveCategoryType = resolveEffectiveCategoryType(masterData, request);
+
 	    WaterConnection mockConnection = new WaterConnection();
 	    mockConnection.setTenantId(tenantId);
 	    mockConnection.setApplicationType(WSCalculationConstant.NEW_WATER_CONNECTION);
-	    mockConnection.setConnectionCategory(request.getCategoryType());
+	    mockConnection.setConnectionCategory(effectiveCategoryType);
 		// Add 12AB certificate document
 		if (request.getIs12ABCertificate() != null && request.getIs12ABCertificate()) {
 			Document certificate12AB = new Document();
@@ -1381,12 +1421,17 @@ public class EstimationService {
 
 	    String colonyCategory = StringUtils.hasText(request.getColonyCategory()) ? request.getColonyCategory() : "E";
 	    
-	    BigDecimal infrastructureCharge = calculateInfrastructureCharge(criteria, mockProperty, masterData, colonyCategory);
+	    final BigDecimal infrastructureCharge;
+	    try {
+	        infrastructureCharge = calculateInfrastructureCharge(criteria, mockProperty, masterData, colonyCategory);
+	    } catch (IllegalStateException | IllegalArgumentException exception) {
+	        throw new CustomException("INVALID_WATER_DEMAND_INPUT", exception.getMessage());
+	    }
 
 	    // =========================================================================
 	    // Calculate Connection Fee from MDMS ConnectionCharge Master
 	    // =========================================================================
-	    BigDecimal connectionFee = calculateConnectionFee(masterData, colonyCategory, request.getCategoryType());
+	    BigDecimal connectionFee = calculateConnectionFee(masterData, colonyCategory, effectiveCategoryType);
 
 	    List<TaxHeadEstimate> estimates = new ArrayList<>();
 	    
@@ -1484,6 +1529,34 @@ public class EstimationService {
 	}
 
 	/**
+	 * Resolves categoryType from the request, falling back to PropertyType2.categoryType
+	 * only when MDMS defines a single unambiguous categoryType for the selected property type.
+	 */
+	private String resolveEffectiveCategoryType(Map<String, Object> masterData, EstimationRequest request) {
+	    if (request == null) {
+	        return null;
+	    }
+	    if (StringUtils.hasText(request.getCategoryType())) {
+	        return request.getCategoryType();
+	    }
+	    Map<String, Object> propertyTypeEntry = usageCodeResolver.findPropertyType2Record(
+	            masterData, request.getPropertyType(), request.getUsageCategory());
+	    if (propertyTypeEntry == null) {
+	        return null;
+	    }
+	    Object configured = propertyTypeEntry.get("categoryType");
+	    if (configured instanceof List) {
+	        List<?> list = (List<?>) configured;
+	        if (list.size() == 1 && list.get(0) != null && StringUtils.hasText(list.get(0).toString())) {
+	            return list.get(0).toString().trim();
+	        }
+	    } else if (configured != null && StringUtils.hasText(configured.toString())) {
+	        return configured.toString().trim();
+	    }
+	    return null;
+	}
+
+	/**
 	 * Normalizes NON_DOMESTIC to COMMERCIAL for FeeSlab mapping.
 	 */
 	private String normalizeUsageTypeForConnectionFee(String categoryType) {
@@ -1491,10 +1564,11 @@ public class EstimationService {
 	        return "COMMERCIAL"; // Default fallback
 	    }
 	    String upper = categoryType.trim().toUpperCase();
-	    if ("NON_DOMESTIC".equals(upper) || "NON-DOMESTIC".equals(upper) || "COMMERCIAL".equals(upper)) {
+	    if ("NON_DOMESTIC".equals(upper) || "NON-DOMESTIC".equals(upper)
+	            || "COMMERCIAL".equals(upper) || "INSTITUTIONAL".equals(upper) || "INDUSTRIAL".equals(upper)) {
 	        return "COMMERCIAL";
 	    }
-	    if ("DOMESTIC".equals(upper)) {
+	    if ("DOMESTIC".equals(upper) || "RESIDENTIAL".equals(upper)) {
 	        return "DOMESTIC";
 	    }
 	    return upper;

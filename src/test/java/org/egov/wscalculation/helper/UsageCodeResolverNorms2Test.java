@@ -98,6 +98,51 @@ class UsageCodeResolverNorms2Test {
                 masterData, "School", "Bulk", "Commercial", "Non-Domestic"));
     }
 
+    @Test
+    void resolvesA1ResidentialWithDuCalculationRuleAndIfcOverride() {
+        Map<String, Object> ddaFlat = propertyType("DDAFlat", "RESIDENTIAL", "A-1");
+        ddaFlat.put("categoryType", Arrays.asList("Domestic"));
+        ddaFlat.put("duCalculationRule", "ONE_DU_PER_KITCHEN_MINIMUM_ONE_PER_FLOOR");
+        ddaFlat.put("ifcOverride", "ZERO");
+        Map<String, Object> a1 = norm("A-1", "RESIDENTIAL", Arrays.asList("RESIDENTIAL"));
+        Map<String, Object> masterData = masterData(ddaFlat, a1);
+
+        assertEquals("A-1", resolver.resolveDemandNormCodeFromSelection(
+                masterData, "DDAFlat", "Normal", "Residential", "Domestic"));
+        assertEquals("ZERO", resolver.resolvePropertyIfcOverride(masterData, "DDAFlat"));
+    }
+
+    @Test
+    void resolvesSplitHotelEntriesHotelsBelow3StarAndHotels3StarAndAbove() {
+        Map<String, Object> below3 = propertyType("HotelsBelow3Star", "COMMERCIAL", "C-1");
+        Map<String, Object> above3 = propertyType("Hotels3StarAndAbove", "COMMERCIAL", "C-2");
+        Map<String, Object> c1 = norm("C-1", "COMMERCIAL", Arrays.asList("COMMERCIAL"));
+        Map<String, Object> c2 = norm("C-2", "COMMERCIAL", Arrays.asList("COMMERCIAL"));
+        Map<String, Object> masterData = new LinkedHashMap<>();
+        masterData.put("PropertyType2", Arrays.asList(below3, above3));
+        masterData.put("PropertyCategory", Arrays.asList(
+                category("Residential", "RESIDENTIAL"),
+                category("Commercial", "COMMERCIAL"),
+                category("Institutional", "INSTITUTIONAL"),
+                category("Industrial", "INDUSTRIAL")));
+        masterData.put("WaterDemandNorms2", Arrays.asList(c1, c2));
+
+        assertEquals("C-1", resolver.resolveDemandNormCodeFromSelection(
+                masterData, "HotelsBelow3Star", "Bulk", "Commercial", "Non-Domestic"));
+        assertEquals("C-2", resolver.resolveDemandNormCodeFromSelection(
+                masterData, "Hotels3StarAndAbove", "Bulk", "Commercial", "Non-Domestic"));
+    }
+
+    @Test
+    void rejectsLegacyPropertyTypeRemovedFromPropertyType2SuchAsGovtFlats() {
+        Map<String, Object> flat = propertyType("Flat", "RESIDENTIAL", "A-1");
+        flat.put("categoryType", Arrays.asList("Domestic"));
+        Map<String, Object> masterData = masterData(flat, norm("A-1", "RESIDENTIAL", Arrays.asList("RESIDENTIAL")));
+
+        assertThrows(IllegalStateException.class, () -> resolver.resolveDemandNormCodeFromSelection(
+                masterData, "GovtFlats", "Normal", "Residential", "Domestic"));
+    }
+
     private Map<String, Object> masterData(Map<String, Object> propertyType, Map<String, Object> norm) {
         Map<String, Object> masterData = new LinkedHashMap<>();
         masterData.put("PropertyType2", Arrays.asList(propertyType));
